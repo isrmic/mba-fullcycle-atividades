@@ -2,11 +2,11 @@
 
 Repositório central com as atividades e desafios práticos desenvolvidos durante o MBA em Engenharia de Software com IA da Full Cycle.
 
-## Índice de Módulos
+## Índice de Atividades
 
-| Módulo | Atividade | Tecnologias | Pasta |
-| :--- | :--- | :--- | :--- |
-| Introdução ao LangChain | Ingestão e Busca Semântica com LangChain e Postgres (RAG via CLI + Interface Web opcional) | Python, LangChain, Gemini, PostgreSQL, pgVector, FastAPI, Docker | [`mba-ia-desafio-ingestao-busca`](./mba-ia-desafio-ingestao-busca) |
+| Atividade | Tecnologias | Pasta |
+| :--- | :--- | :--- |
+| Ingestão e Busca Semântica com LangChain e Postgres (RAG via CLI + Interface Web opcional) | Python, LangChain, Gemini, PostgreSQL, pgVector, FastAPI, Docker | [`mba-ia-desafio-ingestao-busca`](./mba-ia-desafio-ingestao-busca) |
 
 ## Estrutura do Repositório
 

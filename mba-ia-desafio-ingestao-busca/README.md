@@ -37,6 +37,7 @@ A aplicação implementa um pipeline **RAG (Retrieval-Augmented Generation)** co
 │   └── static/
 │       └── index.html    # Interface web estilizada (upload + chat)
 ├── document.pdf          # PDF base padrão para ingestão
+├── PLANEJAMENTO.md       # Planejamento e entendimento do desafio
 └── README.md             # Instruções de execução
 ```
 

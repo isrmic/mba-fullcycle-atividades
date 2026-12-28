@@ -1,4 +1,5 @@
 import os
+from typing import Any
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_postgres import PGVector
@@ -7,6 +8,7 @@ load_dotenv()
 
 DEFAULT_EMBEDDING_MODEL = "models/gemini-embedding-001"
 DEFAULT_LLM_MODEL = "gemini-2.5-flash"
+FALLBACK_ANSWER = "Não tenho informações necessárias para responder sua pergunta."
 
 PROMPT_TEMPLATE = """
 CONTEXTO:
@@ -43,7 +45,7 @@ def _get_required_env(name: str) -> str:
     return value
 
 
-def _build_chain():
+def _build_components():
     _get_required_env("GOOGLE_API_KEY")
     database_url = _get_required_env("DATABASE_URL")
     collection_name = _get_required_env("PG_VECTOR_COLLECTION_NAME")
@@ -58,31 +60,51 @@ def _build_chain():
         use_jsonb=True,
     )
     llm = ChatGoogleGenerativeAI(model=llm_model, temperature=0)
+    return vector_store, llm
 
-    def ask(user_question: str) -> str:
-        results = vector_store.similarity_search_with_score(user_question, k=10)
-        if not results:
-            return "Não tenho informações necessárias para responder sua pergunta."
 
-        contexto = "\n\n---\n\n".join(doc.page_content.strip() for doc, _score in results)
-        prompt = PROMPT_TEMPLATE.format(contexto=contexto, pergunta=user_question)
-        response = llm.invoke(prompt)
+def _run_rag(vector_store: PGVector, llm: ChatGoogleGenerativeAI, user_question: str) -> dict[str, Any]:
+    results = vector_store.similarity_search_with_score(user_question, k=10)
+    if not results:
+        return {"answer": FALLBACK_ANSWER, "sources": []}
 
-        if isinstance(response.content, str):
-            return response.content.strip()
-        return str(response.content).strip()
+    contexto = "\n\n---\n\n".join(doc.page_content.strip() for doc, _score in results)
+    prompt = PROMPT_TEMPLATE.format(contexto=contexto, pergunta=user_question)
+    response = llm.invoke(prompt)
 
-    return ask
+    answer = response.content.strip() if isinstance(response.content, str) else str(response.content).strip()
+    sources = [
+        {
+            "page": (doc.metadata.get("page") + 1) if isinstance(doc.metadata.get("page"), int) else None,
+            "source": doc.metadata.get("source"),
+            "score": round(float(score), 4),
+            "preview": doc.page_content.strip()[:260],
+        }
+        for doc, score in results
+    ]
+    return {"answer": answer, "sources": sources}
 
 
 def search_prompt(question=None):
     try:
-        chain = _build_chain()
+        vector_store, llm = _build_components()
     except Exception as exc:
         print(f"Erro ao inicializar busca semântica: {exc}")
         return None
 
-    if question is not None:
-        return chain(question)
+    def ask(user_question: str) -> str:
+        return _run_rag(vector_store, llm, user_question)["answer"]
 
-    return chain
+    if question is not None:
+        return ask(question)
+
+    return ask
+
+
+def build_search_with_sources():
+    vector_store, llm = _build_components()
+
+    def ask_with_sources(user_question: str) -> dict[str, Any]:
+        return _run_rag(vector_store, llm, user_question)
+
+    return ask_with_sources

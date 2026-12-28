@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Busca Semântica com RAG — LangChain & pgVector</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a30;
+      --surface-elevated: #182340;
+      --border: #253357;
+      --text: #e8eefc;
+      --text-muted: #94a3c4;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.14);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --radius: 14px;
+      --radius-sm: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.18), transparent 36%),
+        radial-gradient(circle at 88% 90%, rgba(16, 185, 129, 0.12), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      height: 64px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 26, 48, 0.82);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #10b981);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 4px 18px rgba(99, 102, 241, 0.35);
+    }
+
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text-muted);
+    }
+
+    .pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .pill.ok { background: var(--success-soft); border-color: rgba(16, 185, 129, 0.35); color: #6ee7b7; }
+    .pill.ok .dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .pill.warn { background: var(--warning-soft); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .pill.warn .dot { background: var(--warning); }
+    .pill.err { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+    .pill.err .dot { background: var(--danger); }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      min-height: 0;
+    }
+
+    aside {
+      border-right: 1px solid var(--border);
+      background: rgba(18, 26, 48, 0.6);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius-sm);
+      padding: 20px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: rgba(24, 35, 64, 0.45);
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .dropzone-icon {
+      font-size: 26px;
+      margin-bottom: 6px;
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .dropzone span {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .selected-file {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(99, 102, 241, 0.35);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #c7d2fe;
+    }
+
+    .selected-file.show { display: flex; }
+    .selected-file .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .btn-clear {
+      background: transparent;
+      border: none;
+      color: #c7d2fe;
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+
+    .btn-secondary {
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .ingest-feedback {
+      display: none;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+    }
+
+    .ingest-feedback.show { display: block; }
+    .ingest-feedback.ok { background: var(--success-soft); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .ingest-feedback.err { background: var(--danger-soft); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .meta-item {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+    }
+
+    .meta-item .label { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+    .meta-item .value { font-size: 12px; font-weight: 600; word-break: break-word; }
+
+    .chips {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .chip {
+      text-align: left;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .chip small { display: block; color: var(--text-muted); font-size: 10px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      max-width: 480px;
+      padding: 24px;
+    }
+
+    .empty-state .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #a5b4fc;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    .empty-state h2 {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 80%;
+      gap: 6px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    .msg.user { align-self: flex-end; }
+    .msg.assistant { align-self: flex-start; }
+
+    .msg-role {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .msg.user .msg-role { text-align: right; }
+
+    .bubble {
+      padding: 13px 16px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .msg.user .bubble {
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.assistant .bubble {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg.assistant.error .bubble {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    details.sources {
+      background: rgba(18, 26, 48, 0.7);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+
+    details.sources summary {
+      cursor: pointer;
+      color: var(--text-muted);
+      font-weight: 500;
+      user-select: none;
+    }
+
+    details.sources summary:hover { color: var(--text); }
+
+    .source-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .source-item {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    .source-head {
+      display: flex;
+      justify-content: space-between;
+      color: #a5b4fc;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .source-text {
+      color: var(--text-muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .typing {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 2px;
+    }
+
+    .typing span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+
+    .typing span:nth-child(2) { animation-delay: 0.15s; }
+    .typing span:nth-child(3) { animation-delay: 0.3s; }
+
+    .composer-wrap {
+      border-top: 1px solid var(--border);
+      background: rgba(18, 26, 48, 0.85);
+      backdrop-filter: blur(12px);
+      padding: 16px 28px;
+      flex-shrink: 0;
+    }
+
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      transition: border-color 0.2s ease;
+    }
+
+    .composer:focus-within { border-color: var(--accent); }
+
+    .composer textarea {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.45;
+      resize: none;
+      max-height: 140px;
+      outline: none;
+    }
+
+    .composer textarea::placeholder { color: var(--text-muted); }
+
+    .btn-send {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.18s ease;
+      flex-shrink: 0;
+    }
+
+    .btn-send:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-send:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.7); opacity: 0.45; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 44vh; }
+      .msg { max-width: 92%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">R</div>
+      <div>
+        <h1>Busca Semântica com RAG</h1>
+        <p>LangChain · Google Gemini · PostgreSQL + pgVector</p>
+      </div>
+    </div>
+    <div class="status-row">
+      <div id="pillDb" class="pill"><span class="dot"></span><span>pgVector: verificando...</span></div>
+      <div id="pillKey" class="pill"><span class="dot"></span><span>Gemini API: verificando...</span></div>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <section class="card">
+        <div class="card-title">Documento PDF</div>
+        <div id="dropzone" class="dropzone" role="button" tabindex="0">
+          <div class="dropzone-icon">📄</div>
+          <strong>Arraste um PDF ou clique para escolher</strong>
+          <span>Máx. 30 MB · Fallback automático para document.pdf</span>
+          <input id="fileInput" type="file" accept=".pdf,application/pdf" hidden />
+        </div>
+
+        <div id="selectedFile" class="selected-file">
+          <span id="selectedFileName" class="name"></span>
+          <button id="btnClearFile" class="btn-clear" title="Remover arquivo">×</button>
+        </div>
+
+        <button id="btnIngest" class="btn btn-primary">Indexar PDF enviado</button>
+        <button id="btnFallback" class="btn btn-secondary">Usar PDF padrão (document.pdf)</button>
+        <div id="ingestFeedback" class="ingest-feedback"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">Estado do Banco Vetorial</div>
+        <div class="meta-grid">
+          <div class="meta-item">
+            <div class="label">Documento ativo</div>
+            <div id="metaSource" class="value">—</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">Chunks indexados</div>
+            <div id="metaChunks" class="value">0</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">Collection</div>
+            <div id="metaCollection" class="value">—</div>
+          </div>
+          <div class="meta-item">
+            <div class="label">LLM / Top-K</div>
+            <div id="metaModel" class="value">—</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">Perguntas de Teste</div>
+        <div class="chips">
+          <button class="chip" data-q="Qual o faturamento da Alfa Agronegócio Indústria?">
+            <small>Dentro do contexto</small>
+            Qual o faturamento da Alfa Agronegócio Indústria?
+          </button>
+          <button class="chip" data-q="Em que ano a Alfa Energia S.A. foi fundada?">
+            <small>Dentro do contexto</small>
+            Em que ano a Alfa Energia S.A. foi fundada?
+          </button>
+          <button class="chip" data-q="Quantos clientes temos em 2024?">
+            <small>Fora do contexto</small>
+            Quantos clientes temos em 2024?
+          </button>
+          <button class="chip" data-q="Qual é a capital da França?">
+            <small>Fora do contexto</small>
+            Qual é a capital da França?
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="chat-panel">
+      <div id="messages" class="messages">
+        <div id="emptyState" class="empty-state">
+          <div class="badge">RAG Estrito · k=10 · chunk 1000/150</div>
+          <h2>Pergunte ao seu documento PDF</h2>
+          <p>
+            Envie um PDF personalizado na barra lateral ou use o <strong>document.pdf</strong> padrão.
+            As respostas são baseadas exclusivamente nos trechos recuperados do PostgreSQL com <strong>pgVector</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="composer-wrap">
+        <form id="askForm" class="composer">
+          <textarea id="questionInput" rows="1" placeholder="Digite sua pergunta sobre o PDF..."></textarea>
+          <button id="btnSend" class="btn-send" type="submit">Enviar</button>
+        </form>
+        <div class="hint">
+          <span>Enter para enviar · Shift+Enter para nova linha</span>
+          <span>Anti-alucinação ativa (temperature=0)</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const pillDb = document.getElementById("pillDb");
+    const pillKey = document.getElementById("pillKey");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const selectedFileEl = document.getElementById("selectedFile");
+    const selectedFileName = document.getElementById("selectedFileName");
+    const btnClearFile = document.getElementById("btnClearFile");
+    const btnIngest = document.getElementById("btnIngest");
+    const btnFallback = document.getElementById("btnFallback");
+    const ingestFeedback = document.getElementById("ingestFeedback");
+    const metaSource = document.getElementById("metaSource");
+    const metaChunks = document.getElementById("metaChunks");
+    const metaCollection = document.getElementById("metaCollection");
+    const metaModel = document.getElementById("metaModel");
+    const messagesEl = document.getElementById("messages");
+    const emptyState = document.getElementById("emptyState");
+    const askForm = document.getElementById("askForm");
+    const questionInput = document.getElementById("questionInput");
+    const btnSend = document.getElementById("btnSend");
+
+    let chosenFile = null;
+
+    function setPill(el, kind, text) {
+      el.className = `pill ${kind}`;
+      el.innerHTML = `<span class="dot"></span><span>${text}</span>`;
+    }
+
+    function showFeedback(kind, text) {
+      ingestFeedback.className = `ingest-feedback show ${kind}`;
+      ingestFeedback.textContent = text;
+    }
+
+    function updateChosenFile(file) {
+      chosenFile = file || null;
+      if (chosenFile) {
+        selectedFileName.textContent = chosenFile.name;
+        selectedFileEl.classList.add("show");
+      } else {
+        fileInput.value = "";
+        selectedFileEl.classList.remove("show");
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+
+        if (data.database_connected) {
+          setPill(pillDb, "ok", `pgVector: online (${data.chunks_in_db} chunks)`);
+        } else {
+          setPill(pillDb, "err", "pgVector: offline");
+        }
+
+        if (data.api_key_configured) {
+          setPill(pillKey, "ok", "Gemini API: configurada");
+        } else {
+          setPill(pillKey, "warn", "Gemini API: falta .env");
+        }
+
+        metaSource.textContent = data.active_source || (data.default_pdf_exists ? `${data.default_pdf_name} (não indexado)` : "—");
+        metaChunks.textContent = String(data.chunks_in_db ?? 0);
+        metaCollection.textContent = data.collection_name || "—";
+        metaModel.textContent = `${data.llm_model} · k=10`;
+      } catch {
+        setPill(pillDb, "err", "Servidor indisponível");
+      }
+    }
+
+    async function runIngest(useFallback) {
+      if (!useFallback && !chosenFile) {
+        showFeedback("ok", "Nenhum arquivo selecionado — usando document.pdf padrão...");
+      }
+
+      btnIngest.disabled = true;
+      btnFallback.disabled = true;
+      const originalText = useFallback ? btnFallback.textContent : btnIngest.textContent;
+      if (useFallback) btnFallback.textContent = "Indexando PDF padrão...";
+      else btnIngest.textContent = "Indexando PDF...";
+
+      try {
+        const formData = new FormData();
+        if (!useFallback && chosenFile) {
+          formData.append("file", chosenFile);
+        }
+
+        const res = await fetch("/api/ingest", { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || "Erro ao indexar PDF.");
+        }
+
+        const mode = data.used_fallback ? " (PDF padrão)" : "";
+        showFeedback("ok", `Ingestão concluída${mode}: ${data.file_name} · ${data.pages} págs · ${data.chunks} chunks salvos no pgVector.`);
+        if (!useFallback) updateChosenFile(null);
+        await refreshStatus();
+      } catch (err) {
+        showFeedback("err", err.message);
+      } finally {
+        btnIngest.disabled = false;
+        btnFallback.disabled = false;
+        if (useFallback) btnFallback.textContent = originalText;
+        else btnIngest.textContent = originalText;
+      }
+    }
+
+    function appendMessage(role, text, options = {}) {
+      if (emptyState) emptyState.style.display = "none";
+
+      const wrapper = document.createElement("div");
+      wrapper.className = `msg ${role}${options.error ? " error" : ""}`;
+
+      const roleEl = document.createElement("div");
+      roleEl.className = "msg-role";
+      roleEl.textContent = role === "user" ? "Você" : "Assistente RAG";
+      wrapper.appendChild(roleEl);
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      if (options.loading) {
+        bubble.innerHTML = `<div class="typing"><span></span><span></span><span></span></div>`;
+      } else {
+        bubble.textContent = text;
+      }
+      wrapper.appendChild(bubble);
+
+      if (options.sources && options.sources.length > 0) {
+        const details = document.createElement("details");
+        details.className = "sources";
+        const summary = document.createElement("summary");
+        summary.textContent = `Fontes recuperadas do pgVector (${options.sources.length} chunks)`;
+        details.appendChild(summary);
+
+        const list = document.createElement("div");
+        list.className = "source-list";
+        options.sources.forEach((src, idx) => {
+          const item = document.createElement("div");
+          item.className = "source-item";
+
+          const head = document.createElement("div");
+          head.className = "source-head";
+          const pageLabel = src.page ? `Pág. ${src.page}` : "Página N/A";
+          head.innerHTML = `<span>#${idx + 1} · ${src.source || "PDF"} (${pageLabel})</span><span>dist: ${src.score}</span>`;
+
+          const body = document.createElement("div");
+          body.className = "source-text";
+          body.textContent = src.preview + (src.preview.length >= 260 ? "..." : "");
+
+          item.appendChild(head);
+          item.appendChild(body);
+          list.appendChild(item);
+        });
+        details.appendChild(list);
+        wrapper.appendChild(details);
+      }
+
+      messagesEl.appendChild(wrapper);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return wrapper;
+    }
+
+    async function sendQuestion(questionText) {
+      const q = questionText.trim();
+      if (!q) return;
+
+      appendMessage("user", q);
+      questionInput.value = "";
+      questionInput.style.height = "auto";
+      btnSend.disabled = true;
+
+      const loadingMsg = appendMessage("assistant", "", { loading: true });
+
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        });
+        const data = await res.json();
+        loadingMsg.remove();
+
+        if (!res.ok) {
+          appendMessage("assistant", data.detail || "Erro ao consultar a LLM.", { error: true });
+          return;
+        }
+        appendMessage("assistant", data.answer, { sources: data.sources });
+      } catch (err) {
+        loadingMsg.remove();
+        appendMessage("assistant", `Erro de conexão: ${err.message}`, { error: true });
+      } finally {
+        btnSend.disabled = false;
+        questionInput.focus();
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files.length > 0) updateChosenFile(e.target.files[0]);
+    });
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      if (file) updateChosenFile(file);
+    });
+    btnClearFile.addEventListener("click", () => updateChosenFile(null));
+
+    btnIngest.addEventListener("click", () => runIngest(false));
+    btnFallback.addEventListener("click", () => runIngest(true));
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        questionInput.value = chip.dataset.q;
+        sendQuestion(chip.dataset.q);
+      });
+    });
+
+    askForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendQuestion(questionInput.value);
+    });
+
+    questionInput.addEventListener("input", () => {
+      questionInput.style.height = "auto";
+      questionInput.style.height = Math.min(questionInput.scrollHeight, 140) + "px";
+    });
+
+    questionInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendQuestion(questionInput.value);
+      }
+    });
+
+    refreshStatus();
+  </script>
+</body>
+</html>
